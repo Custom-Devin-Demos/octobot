@@ -9,7 +9,9 @@ worst nightmare: remaining un-reviewed.
 Octobot isn't content to stop there, it also wants to help merge pull requests
 to release branches for you. All you have to do is label pull requests with
 "backport-1.0" (for example). After merging the original PR, it will cherry-pick the commit
-to "release/1.0" and open up a new PR for you.
+to "release/1.0" and open up a new PR for you. Labels from the source PR (except
+backport labels) are automatically applied to the backport PR, helping maintain
+build process controls and organizational labeling across branches.
 
 Yet still more, octobot also wants to help improve JIRA issue tracking.
 If a PR is submitted with jira issues in the title, they will be commented on and
