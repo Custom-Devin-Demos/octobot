@@ -229,6 +229,40 @@ pub async fn try_merge_pull_request(
         }
     }
 
+    // Propagate labels from source PR to backport PR.
+    // Backport labels are excluded to prevent re-triggering the backport process.
+    let backport_regex = Regex::new(r"(?i)backport-(.+)").unwrap();
+    match session
+        .get_pull_request_labels(owner, repo, pull_request.number)
+        .await
+    {
+        Ok(source_labels) => {
+            let labels_to_apply: Vec<String> = source_labels
+                .into_iter()
+                .filter(|l| !backport_regex.is_match(&l.name))
+                .map(|l| l.name)
+                .collect();
+
+            if !labels_to_apply.is_empty() {
+                if let Err(e) = session
+                    .add_pull_request_labels(owner, repo, new_pr.number, labels_to_apply)
+                    .await
+                {
+                    error!(
+                        "Error applying labels to backport PR #{}: {}",
+                        new_pr.number, e
+                    );
+                }
+            }
+        }
+        Err(e) => {
+            error!(
+                "Error fetching labels from source PR #{}: {}",
+                pull_request.number, e
+            );
+        }
+    }
+
     Ok(new_pr)
 }
 
