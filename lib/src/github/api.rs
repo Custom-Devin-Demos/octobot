@@ -400,6 +400,10 @@ impl GithubSession {
             reqwest::header::AUTHORIZATION,
             format!("Bearer {}", token).parse().unwrap(),
         );
+        headers.insert(
+            reqwest::header::USER_AGENT,
+            "octobot".parse().unwrap(),
+        );
 
         let client = HTTPClient::new_with_headers(&api_base(host), headers)?;
         let client = match metrics {
