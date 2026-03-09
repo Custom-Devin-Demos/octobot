@@ -123,26 +123,9 @@ impl OctobotService {
 
         // static routes
         match (req.method(), req.uri().path()) {
-            // web ui resources. kinda a funny way of doing this maybe, but avoids worries about
-            // path traversal and location of a doc root on deployment, and our resource count is small.
-            (&Method::GET, "/") => {
-                HtmlHandler::new("index.html", include_str!("../../src/assets/index.html"))
-            }
-            (&Method::GET, "/login.html") => {
-                HtmlHandler::new("login.html", include_str!("../../src/assets/login.html"))
-            }
-            (&Method::GET, "/users.html") => {
-                HtmlHandler::new("users.html", include_str!("../../src/assets/users.html"))
-            }
-            (&Method::GET, "/repos.html") => {
-                HtmlHandler::new("repos.html", include_str!("../../src/assets/repos.html"))
-            }
-            (&Method::GET, "/versions.html") => HtmlHandler::new(
-                "versions.html",
-                include_str!("../../src/assets/versions.html"),
-            ),
+            // React build output
             (&Method::GET, "/app.js") => {
-                HtmlHandler::new("app.js", include_str!("../../src/assets/app.js"))
+                HtmlHandler::new("app.js", include_str!("../../src/assets/build/app.js"))
             }
 
             // auth
@@ -161,6 +144,13 @@ impl OctobotService {
             (&Method::GET, "/metrics") => {
                 MetricsScrapeHandler::new(self.config.clone(), self.metrics.clone())
             }
+
+            // SPA fallback: serve index.html for any unmatched GET request
+            // so that React Router can handle client-side routing
+            (&Method::GET, _) => HtmlHandler::new(
+                "index.html",
+                include_str!("../../src/assets/build/index.html"),
+            ),
 
             _ => Box::new(NotFoundHandler),
         }

@@ -27,6 +27,14 @@ jobs:
         toolchain: 1.84.0
         override: false
 
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '22'
+
+    - name: Build React UI
+      run: cd octobot/ui && npm ci && npm run build
+
     - name: Build
       uses: actions-rs/cargo@v1
       with:
