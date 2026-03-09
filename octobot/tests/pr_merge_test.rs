@@ -123,6 +123,9 @@ async fn test_pr_merge_basic() {
         Ok(()),
     );
 
+    test.github
+        .mock_get_pull_request_labels("the-owner", "the-repo", 123, Ok(vec![]));
+
     let repo = github::Repo::parse("http://the-github-host/the-owner/the-repo").unwrap();
     let req = pr_merge::req(&repo, &pr, "release/1.0", "release/", &[]);
     pr_merge::merge_pull_request(
@@ -194,6 +197,9 @@ async fn test_pr_merge_author_is_assignee() {
         vec!["the-pr-author".into()],
         Ok(()),
     );
+
+    test.github
+        .mock_get_pull_request_labels("the-owner", "the-repo", 123, Ok(vec![]));
 
     let repo = github::Repo::parse("http://the-github-host/the-owner/the-repo").unwrap();
     let req = pr_merge::req(&repo, &pr, "release/1.0", "release/", &[]);
@@ -293,6 +299,9 @@ if (true)    {
         "Cherry-pick required option `ignore-space-change`. Please verify correctness.",
         Ok(()),
     );
+
+    test.github
+        .mock_get_pull_request_labels("the-owner", "the-repo", 123, Ok(vec![]));
 
     let repo = github::Repo::parse("http://the-github-host/the-owner/the-repo").unwrap();
     let req = pr_merge::req(&repo, &pr, "release/1.0", "release/", &[]);
@@ -398,6 +407,9 @@ if (true) {
         Ok(()),
     );
 
+    test.github
+        .mock_get_pull_request_labels("the-owner", "the-repo", 123, Ok(vec![]));
+
     let repo = github::Repo::parse("http://the-github-host/the-owner/the-repo").unwrap();
     let req = pr_merge::req(&repo, &pr, "release/1.0", "release/", &[]);
     pr_merge::merge_pull_request(
@@ -481,6 +493,9 @@ async fn test_pr_merge_conventional_commit() {
         vec!["reviewer1".into(), "reviewer2".into()],
         Ok(()),
     );
+
+    test.github
+        .mock_get_pull_request_labels("the-owner", "the-repo", 123, Ok(vec![]));
 
     let repo = github::Repo::parse("http://the-github-host/the-owner/the-repo").unwrap();
     let req = pr_merge::req(&repo, &pr, "release/1.0", "release/", &[]);
@@ -586,6 +601,85 @@ async fn test_pr_merge_backport_failure() {
             false,
         )
     ]);
+
+    let repo = github::Repo::parse("http://the-github-host/the-owner/the-repo").unwrap();
+    let req = pr_merge::req(&repo, &pr, "release/1.0", "release/", &[]);
+    pr_merge::merge_pull_request(
+        &test.git.git,
+        &test.github,
+        &req,
+        test.config,
+        test.slack.new_sender(),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn test_pr_merge_label_propagation() {
+    let (test, _temp_dir) = new_test();
+
+    // setup a release branch
+    test.git.run_git(&["push", "origin", "master:release/1.0"]);
+
+    // make a new commit on master
+    test.git.run_git(&["checkout", "master"]);
+    test.git
+        .add_repo_file("file.txt", "contents1", "I made a change");
+    let commit1 = test.git.git.current_commit().unwrap();
+
+    // pretend this came from a PR
+    let mut pr = github::PullRequest::new();
+    pr.number = 123;
+    pr.merged = Some(true);
+    pr.merge_commit_sha = Some(commit1.clone());
+    pr.head = github::BranchRef::new("my-feature-branch");
+    pr.base = github::BranchRef::new("master");
+    pr.user = github::User::new("the-pr-author");
+    let pr = pr;
+
+    let mut new_pr = github::PullRequest::new();
+    new_pr.number = 456;
+    let new_pr = new_pr;
+
+    test.github.mock_create_pull_request(
+        "the-owner",
+        "the-repo",
+        "master->1.0: I made a change",
+        &format!("(cherry-picked from {}, PR #123)", commit1),
+        "my-feature-branch-1.0",
+        "release/1.0",
+        Ok(new_pr),
+    );
+
+    test.github.mock_assign_pull_request(
+        "the-owner",
+        "the-repo",
+        456,
+        vec!["the-pr-author".into()],
+        Ok(()),
+    );
+
+    // Mock labels on source PR: includes backport labels (mixed case) and regular labels
+    test.github.mock_get_pull_request_labels(
+        "the-owner",
+        "the-repo",
+        123,
+        Ok(vec![
+            github::Label::new("bug-fix"),
+            github::Label::new("backport-1.0"),
+            github::Label::new("high-priority"),
+            github::Label::new("BACKPORT-2.0"),
+        ]),
+    );
+
+    // Expect only non-backport labels to be applied to the new PR
+    test.github.mock_add_pull_request_labels(
+        "the-owner",
+        "the-repo",
+        456,
+        vec!["bug-fix".to_string(), "high-priority".to_string()],
+        Ok(()),
+    );
 
     let repo = github::Repo::parse("http://the-github-host/the-owner/the-repo").unwrap();
     let req = pr_merge::req(&repo, &pr, "release/1.0", "release/", &[]);
